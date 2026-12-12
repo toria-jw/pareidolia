@@ -1,6 +1,6 @@
 // waveshare 4.2" e-paper V2 (SSD1683), 400 x 300, black/white
 // RAM 0x24 = new image, 0x26 = previous image; partial refresh drives only the differences.
-// the controller doesn't reliably copy 0x24 to 0x26, so the laptop writes 0x26 after each refresh
+// the controller swaps the two after a partial refresh, so afterwards the shown rows are written to both
 #include <SPI.h>
 #include "eink.h"
 #include "config.h"
@@ -68,7 +68,7 @@ static bool update(bool full) {
     if (millis() - t > 100) { // never rose: wait out the longest refresh
       busy_seen = false;
       delay(full ? 4000 : 1000);
-      return true;
+      return full; // a missed partial: reset and redraw everything
     }
   }
   busy_seen = true;
@@ -102,16 +102,20 @@ void eink_begin() {
 }
 
 // laptop rows are 1 = black, panel RAM is 1 = white
-void eink_write_rows(uint16_t first_row, uint8_t count, const uint8_t* rows, bool old) {
+void eink_write_rows(uint16_t first_row, uint8_t count, const uint8_t* rows, bool both) {
   if (!count || first_row >= SCREEN_H) return;
   if (first_row + count > SCREEN_H) count = SCREEN_H - first_row;
   set_rows(first_row, first_row + count - 1);
-  send(old ? RAM_OLD : RAM_NEW, rows, (uint16_t)count * ROW_BYTES, true);
+  send(RAM_NEW, rows, (uint16_t)count * ROW_BYTES, true);
+  if (!both) return;
+  set_rows(first_row, first_row + count - 1);
+  send(RAM_OLD, rows, (uint16_t)count * ROW_BYTES, true);
 }
 
 bool eink_refresh(bool full) { return update_or_reset(full); }
 
 bool eink_clear() {
+  eink_begin(); // hardware reset: forget whatever state the last run left
   fill_ram(RAM_NEW, 0xFF);
   fill_ram(RAM_OLD, 0xFF);
   return update_or_reset(true);

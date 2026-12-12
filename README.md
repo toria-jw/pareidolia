@@ -55,7 +55,7 @@ python -m faces.main --sim --face ../data/samples/IMG_0350.jpg # start on a samp
 ```
 
 enter/space: camera (takes the photo) · p: turn encoder (poke) ·
-f: push encoder (next face) · s: shake · q: quit. the window refreshes at e-ink speed, with the full-refresh flash
+s: shake · q: quit. the window refreshes at e-ink speed, with the full-refresh flash
 
 **sample photo:** full pipeline incl. claude, no camera
 

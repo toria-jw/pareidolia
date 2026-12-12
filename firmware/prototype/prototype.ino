@@ -4,7 +4,6 @@ faces.main --sim (window focused). serial monitor: 115200.
 
 camera button -> shutter sound + click buzz + yellow led on for a moment, sends enter
 encoder turn  -> a poke: head wiggle + squeak + buzz, sends p
-encoder push  -> next face, sends f
 shake (imu)   -> heart races + long buzz, sends s
 movement      -> heart beats faster, buzzes along with the beat when excited
 
@@ -15,12 +14,13 @@ wiring (5V = pro micro VCC, GND = pro micro GND):
   shutter led     A1 -> 220 ohm -> yellow led long leg; short leg -> GND
   heart led       6 -> 220 ohm -> led long leg; short leg -> GND
   imu (gy-521)    VCC -> 5V, GND -> GND, SCL -> 3, SDA -> 2 (AD0, INT, XDA, XCL unconnected)
-  servo           brown -> GND, red -> 5V, orange -> 7. 470 uF cap across red/brown (stripe to GND)
+  servo (mg995)   red -> its own 5V 2-3 A supply, never the pro micro (it resets the board).
+                  brown -> supply - and GND, yellow -> 7. 470-1000 uF cap across red/brown (stripe to -)
   vibration motor through the ULN2003 board (transistors + diodes built in): A2 -> IN1, board - -> GND,
                   board + -> 5V, jumper stays on. motor red -> 5V, motor black -> the white
                   socket's pin at the A end (OUT1). led A lights while the motor is on
   speaker         9 -> 150-220 ohm -> speaker red; black -> GND
-  encoder         CLK -> 0, DT -> 1, + -> 5V, GND -> GND SW -> 14
+  encoder         CLK -> 0, DT -> 1, + -> 5V, GND -> GND, SW not connected
   e-paper         SCK 15, DIN 16, CS 10, DC 8, RST 4, BUSY 5
 pins must match firmware/face_terminal/config.h
 */
@@ -37,7 +37,6 @@ pins must match firmware/face_terminal/config.h
 #define PIN_SPEAKER 9
 #define PIN_ENC_A 0
 #define PIN_ENC_B 1
-#define PIN_ENC_SW 14 // MISO, free because the e-paper never talks back
 #define IMU_ADDR 0x68 // AD0 low
 
 #define SHUTTER_LED_MS 1500
@@ -64,13 +63,11 @@ struct Note { int hz; int ms; }; // hz 0 = rest; ms 0 ends the tune
 // --- helpers ------------------------------------------------------------------
 void sendKey(uint8_t k) {
   Serial.print("event: ");
-  Serial.println(k == KEY_RETURN ? "camera" : k == 'p' ? "poke" : k == 's' ? "shake"
-                 : "next face");
+  Serial.println(k == KEY_RETURN ? "camera" : k == 'p' ? "poke" : "shake");
   if (SEND_KEYS) Keyboard.write(k);
 }
 
 Button cameraBtn = {PIN_CAMERA_BTN, false, 0};
-Button encoderBtn = {PIN_ENC_SW, false, 0};
 
 bool pressed(Button &b) { // true once per press, debounced
   bool now = digitalRead(b.pin) == LOW;
@@ -147,7 +144,6 @@ unsigned long beatStart = 0;
 void setup() {
   Serial.begin(115200);
   pinMode(PIN_CAMERA_BTN, INPUT_PULLUP);
-  pinMode(PIN_ENC_SW, INPUT_PULLUP);
   pinMode(PIN_SHUTTER_LED, OUTPUT);
   pinMode(PIN_MOTOR, OUTPUT);
   pinMode(PIN_HEART, OUTPUT);
@@ -177,7 +173,6 @@ void loop() {
     play(SHUTTER);
     buzz(40);
   }
-  if (pressed(encoderBtn)) sendKey('f');
   digitalWrite(PIN_SHUTTER_LED, now < shutterUntil ? HIGH : LOW);
 
   static long encPos = 0;

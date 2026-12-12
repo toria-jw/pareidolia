@@ -21,7 +21,7 @@ static bool draw_ok(const uint8_t* p, uint16_t len) {
 static uint8_t busy_writes = 0;
 
 static void on_packet(uint8_t type, const uint8_t* p, uint16_t len) {
-  if ((type == PKT_DRAW || type == PKT_DRAW_OLD) && eink_busy() && busy_writes < 255) busy_writes++;
+  if ((type == PKT_DRAW || type == PKT_DRAW_BOTH) && eink_busy() && busy_writes < 255) busy_writes++;
   switch (type) {
     case PKT_PING: { // PONG: [BUSY level, busy_writes]
       uint8_t reply[2] = {eink_busy(), busy_writes};
@@ -32,7 +32,7 @@ static void on_packet(uint8_t type, const uint8_t* p, uint16_t len) {
       if (!draw_ok(p, len)) return;
       eink_write_rows(p[0] | (p[1] << 8), p[2], p + 3);
       break;
-    case PKT_DRAW_OLD:
+    case PKT_DRAW_BOTH:
       if (!draw_ok(p, len)) return;
       eink_write_rows(p[0] | (p[1] << 8), p[2], p + 3, true);
       break;

@@ -24,7 +24,7 @@ enum PacketType : uint8_t {
   PKT_REFRESH = 0x12,
   PKT_CLEAR = 0x13,
   PKT_TONE = 0x14,
-  PKT_DRAW_OLD = 0x15,
+  PKT_DRAW_BOTH = 0x15,
 };
 
 enum RefreshMode : uint8_t {
@@ -34,7 +34,6 @@ enum RefreshMode : uint8_t {
 
 enum ButtonId : uint8_t {
   BTN_CAMERA = 0,
-  BTN_ENCODER = 2,
   BTN_BOARD_A = 3,
   BTN_BOARD_B = 4,
 };

@@ -9,4 +9,5 @@ venv/
 data/captures/*
 data/library/*
 data/renders/
+data/frames/
 !data/**/.gitkeep

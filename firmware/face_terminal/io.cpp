@@ -5,7 +5,6 @@
 struct Btn { uint8_t pin; ButtonId id; bool down; uint32_t changed_ms; };
 static Btn buttons[] = {
   {PIN_CAMERA_BTN, BTN_CAMERA, false, 0},
-  {PIN_ENC_SW, BTN_ENCODER, false, 0},
 };
 
 // quadrature: one click = 4 changes of A/B, resting with both high. steps count only at rest
