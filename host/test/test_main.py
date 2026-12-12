@@ -13,7 +13,7 @@ from faces.models import (Button, Clip, Developed, Failure, FindResult, Motion, 
 
 class FakeDevice:
     def __init__(self):
-        self.shown, self.tones = [], []
+        self.shown, self.tones, self.clears = [], [], 0
         self.timeouts = 0  # this many shows raise TimeoutError first
 
     async def show(self, frame, full=False):
@@ -21,6 +21,9 @@ class FakeDevice:
             self.timeouts -= 1
             raise TimeoutError("no ACK")
         self.shown.append((frame.copy(), full))
+
+    async def clear(self):
+        self.clears += 1
 
     async def tone(self, hz, ms):
         self.tones.append((hz, ms))
@@ -51,16 +54,17 @@ def test_click_develops_a_face(monkeypatch):
 
     async def go():
         app = main.App(FakeDevice(), random.Random(0))
+        app.show_face(fake_face("old"))
         await app.handle(Press(Button.CAMERA, True))  # click: photo
-        assert app.mode == "developing" and app.device.tones == [main.SHUTTER]
+        assert app.developing and app.device.tones == [main.SHUTTER]
         await app.handle(Press(Button.CAMERA, False))  # release does nothing
-        frame, _ = app.next_frame(0)
-        assert np.array_equal(frame, main.from_photo(photo()))  # just the photo, no text
+        app.next_frame(0)
+        assert app.face.found.name == "old"  # the old face stays up
         await app.develop_task
         return app
 
     app = run(go())
-    assert app.mode == "face" and len(app.faces) == 1 and app.clip == "idle"
+    assert not app.developing and app.face.found.name == "bob" and app.clip == "idle"
 
 
 def test_no_face_beeps_and_returns_to_last_face(monkeypatch):
@@ -69,13 +73,13 @@ def test_no_face_beeps_and_returns_to_last_face(monkeypatch):
 
     async def go():
         app = main.App(FakeDevice())
-        app.add_face(fake_face())
+        app.show_face(fake_face())
         await app.handle(Press(Button.CAMERA, True))
         await app.develop_task
         return app
 
     app = run(go())
-    assert app.mode == "face" and app.device.tones == [main.SHUTTER, main.NO_FACE]
+    assert app.face and app.device.tones == [main.SHUTTER, main.NO_FACE]
 
 
 def test_no_face_and_nothing_saved_goes_blank(monkeypatch):
@@ -90,7 +94,7 @@ def test_no_face_and_nothing_saved_goes_blank(monkeypatch):
         return app, frame
 
     app, frame = run(go())
-    assert app.mode == "blank" and not frame.any()
+    assert app.face is None and not frame.any()
 
 
 def test_latest_face_skips_non_faces_and_empty(tmp_path, monkeypatch):
@@ -107,35 +111,30 @@ def test_latest_face_skips_non_faces_and_empty(tmp_path, monkeypatch):
 def test_camera_ignored_while_developing(monkeypatch):
     async def go():
         app = main.App(FakeDevice())
-        app.mode = "developing"
+        app.developing = True
         await app.handle(Press(Button.CAMERA, True))
         return app
 
-    assert run(go()).mode == "developing"
+    app = run(go())
+    assert app.develop_task is None and app.device.tones == []
 
 
-def test_turning_pokes_and_pushing_the_encoder_switches():
+def test_turning_the_encoder_pokes():
     async def go():
         app = main.App(FakeDevice(), random.Random(0))
-        app.faces = [fake_face("a", warmth=50, patience=50), fake_face("b")]
-        app.shown, app.mode, app.frame_i = 0, "face", 3
+        app.show_face(fake_face("a", warmth=50, patience=50))
+        app.frame_i = 3
         await app.handle(Turn(-1))  # either direction
         assert app.clip == "happy" and app.frame_i == 0  # warm + patient: always happy
-        assert app.states[0].pokes_total == 1
+        assert app.state.pokes_total == 1
         app.frame_i = 2
         await app.handle(Turn(3))  # same spin: one poke, and the reaction keeps playing
-        assert app.states[0].pokes_total == 1 and app.frame_i == 2
+        assert app.state.pokes_total == 1 and app.frame_i == 2
         app._poke_until = 0.0  # cooldown over
         await app.handle(Turn(1))
-        assert app.states[0].pokes_total == 2 and app.shown == 0
-        await app.handle(Press(Button.ENCODER, True))
-        assert app.shown == 1 and app.clip == "idle"
-        await app.handle(Press(Button.ENCODER, False))  # release does nothing
-        assert app.shown == 1
-        await app.handle(Press(Button.ENCODER, True))
-        assert app.shown == 0  # wraps around
+        assert app.state.pokes_total == 2
         await app.handle(Motion((0, 0, 1), (0, 0, 0)))  # resting: not a jolt
-        assert app.clip == "idle"
+        assert app.state.pokes_total == 2
 
     run(go())
 
@@ -143,7 +142,8 @@ def test_turning_pokes_and_pushing_the_encoder_switches():
 def test_clip_ends_then_idles():
     async def go():
         app = main.App(FakeDevice(), random.Random(0))
-        app.faces, app.shown, app.mode, app.clip = [fake_face()], 0, "face", "wink"
+        app.show_face(fake_face())
+        app.clip = "wink"
         for _ in range(config.CLIPS["wink"]):
             app.next_frame(0.1)
         app.next_frame(0.1)
@@ -166,6 +166,21 @@ def test_player_skips_repeats_and_full_refreshes_periodically():
         return [full for _, full in dev.shown]
 
     assert run(go()) == [True, False, False, True]
+
+
+def test_panel_is_reset_at_start_and_for_every_new_face():
+    async def go():
+        app = main.App(FakeDevice())
+        seen = []
+        for name in (None, "a", "b"):
+            if name:
+                app.show_face(fake_face(name))
+            for _ in range(2):  # the second frame must not reset again
+                await app.player.show(app.next_frame(0)[0])
+            seen.append(app.device.clears)
+        return seen
+
+    assert run(go()) == [1, 2, 3]
 
 
 def test_display_survives_a_lost_ack():

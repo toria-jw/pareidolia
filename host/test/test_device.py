@@ -87,11 +87,11 @@ def test_show_sends_only_changed_rows_then_refresh():
     assert sum(p.payload[2] for p in draws) == config.SCREEN_H  # whole screen the first time
     refresh = [p for p in first if p.type == PacketType.REFRESH]
     assert refresh == [Packet(PacketType.REFRESH, b"\x01")]
-    old = [p for p in first if p.type == PacketType.DRAW_OLD]
-    assert sum(p.payload[2] for p in old) == config.SCREEN_H  # previous-image RAM synced
+    old = [p for p in first if p.type == PacketType.DRAW_BOTH]
+    assert sum(p.payload[2] for p in old) == config.SCREEN_H  # both image RAMs synced
     assert [p.type for p in port.received] == [PacketType.DRAW, PacketType.REFRESH,
-                                               PacketType.DRAW_OLD]
-    assert port.received[2].payload == port.received[0].payload  # same rows, other RAM
+                                               PacketType.DRAW_BOTH]
+    assert port.received[2].payload == port.received[0].payload  # same rows, both RAMs
     assert port.received[0].payload[:3] == bytes([100, 0, 3])  # first_row 100, 3 rows
     assert port.received[0].payload[3] == 0xFF  # 1 = black, msb = leftmost pixel
     assert port.received[1] == Packet(PacketType.REFRESH, b"\x00")
@@ -159,6 +159,21 @@ def test_hung_panel_is_redrawn_in_full():
     assert sum(p.payload[2] for p in draws) == 1 + config.SCREEN_H  # changed row, then all
 
 
+def test_full_refresh_resends_every_row():
+    port = FakePort()
+    dev = SerialDevice(conn=port)
+
+    async def go():
+        await dev.show(blank())
+        port.received.clear()
+        await dev.show(blank(), full=True)  # nothing changed, but rows may be garbled
+
+    asyncio.run(go())
+    dev.close()
+    for kind in (PacketType.DRAW, PacketType.DRAW_BOTH):
+        assert sum(p.payload[2] for p in port.received if p.type == kind) == config.SCREEN_H
+
+
 def test_unknown_screen_forces_full_refresh():
     """First frame, failed redraw or failed clear: resend everything with a full refresh."""
     fails: list[bool] = []
@@ -195,6 +210,23 @@ def test_unknown_screen_forces_full_refresh():
     dev.close()
     full_redraw = ([b"\x01"], config.SCREEN_H)
     assert results == [full_redraw, full_redraw, full_redraw, ([b"\x00"], 0)]
+
+
+def test_unplugging_fails_at_once():
+    port = FakePort()
+    dev = SerialDevice(conn=port)
+
+    def gone(n):
+        raise OSError("device not configured")
+
+    port.read, port.answer = gone, False
+
+    async def go():
+        with pytest.raises(ConnectionError):
+            await asyncio.wait_for(dev.clear(), 2)  # far below ACK_TIMEOUT_S
+
+    asyncio.run(go())
+    dev.close()
 
 
 def test_late_ack_is_not_taken_for_the_next_command(monkeypatch):

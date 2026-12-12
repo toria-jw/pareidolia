@@ -30,7 +30,7 @@ class PacketType(IntEnum):
     REFRESH = 0x12 # RefreshMode (u8). ACK extras: ok, busy_seen
     CLEAR = 0x13 # ACK extras: ok
     TONE = 0x14 # freq_hz (u16), duration_ms (u16)
-    DRAW_OLD = 0x15 # like DRAW, into the previous-image RAM; sent after every refresh
+    DRAW_BOTH = 0x15 # like DRAW, into both image RAMs; sent after every refresh
 
 
 class RefreshMode(IntEnum):
@@ -97,8 +97,8 @@ TONE = struct.Struct("<HH")
 IMU = struct.Struct("<6h")
 
 
-def draw_packets(first_row: int, rows: list[bytes], old: bool = False) -> list[Packet]:
-    ptype = PacketType.DRAW_OLD if old else PacketType.DRAW
+def draw_packets(first_row: int, rows: list[bytes], both: bool = False) -> list[Packet]:
+    ptype = PacketType.DRAW_BOTH if both else PacketType.DRAW
     if not rows:
         return []
     row_len = len(rows[0])

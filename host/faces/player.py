@@ -17,14 +17,22 @@ class Player:
         self.device = device
         self._partials = 0
         self._last: np.ndarray | None = None
+        self._reset = True
         # FACES_FRAME_DUMP=<folder>: save every frame sent (debugging)
         dump = os.environ.get("FACES_FRAME_DUMP")
         self._dump = Path(dump) if dump else None
         if self._dump:
             self._dump.mkdir(parents=True, exist_ok=True)
 
+    def reset(self) -> None:
+        """Reset the panel to white before the next frame (new face)."""
+        self._reset = True
+
     async def show(self, screen: np.ndarray, full_every: int = config.FULL_REFRESH_EVERY) -> None:
         """Show one frame. Identical frames are skipped; every `full_every` partials is a full refresh."""
+        if self._reset:
+            await self.device.clear()
+            self._reset, self._last = False, None
         if self._last is not None and np.array_equal(screen, self._last):
             return
         full = self._last is None or self._partials >= full_every

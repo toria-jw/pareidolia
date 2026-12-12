@@ -13,7 +13,6 @@ TRAIT_NAMES = ("energy", "warmth", "boldness", "mischief", "patience")
 # --- Raw events from the device (decoded packets) -------------------------------
 class Button(Enum):
     CAMERA = 0
-    ENCODER = 2 # push switch (id 1 is retired)
     BOARD_A = 3 # spare keys on the e-paper board
     BOARD_B = 4
 

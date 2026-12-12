@@ -3,9 +3,8 @@
 python -m faces.main          # device with firmware/face_terminal
 python -m faces.main --sim    # laptop window + webcam (keys: see SimDevice)
 
-camera button          take a photo; it shows while developing (~30 s)
+camera button          take a photo; the new face appears once developed (~30 s)
 turn encoder / jolt    the face reacts
-push encoder           next face
 """
 from __future__ import annotations
 
@@ -21,7 +20,7 @@ from . import camera, config, pipeline, reactions, store
 from .device import Device, SerialDevice, SimDevice
 from .models import Button, Developed, Event, FaceState, Motion, Press, Turn
 from .player import Player
-from .screen import blank, from_photo, place
+from .screen import blank, place
 
 SHUTTER = (1600, 60) # hz, ms
 NO_FACE = (220, 400)
@@ -77,63 +76,51 @@ class App:
         self.device = device
         self.player = Player(device)
         self.rng = rng or random.Random()
-        self.mode = "blank" # blank | developing | face
-        self.faces: list[Developed] = []
-        self.shown = -1
+        self.developing = False
+        self.face: Developed | None = None # None = white screen
+        self.state = FaceState()
         self.clip, self.frame_i = "idle", 0
-        self.states: dict[int, FaceState] = {}
-        self.photo: np.ndarray | None = None
         self.changed = asyncio.Event() # wakes the display loop early
         self._jolt_until = 0.0
         self._poke_until = 0.0
         self.develop_task: asyncio.Task | None = None
 
-    def add_face(self, face: Developed) -> None:
-        self.faces.append(face)
-        self.shown = len(self.faces) - 1
-        self.mode, self.clip, self.frame_i = "face", "idle", 0
+    def show_face(self, face: Developed) -> None:
+        self.face, self.state = face, FaceState()
+        self.clip, self.frame_i = "idle", 0
+        self.player.reset()
         self.changed.set()
-
-    def _home(self) -> None:
-        self.mode, self.clip, self.frame_i = ("face" if self.faces else "blank"), "idle", 0
 
     # --- input ---------------------------------------------------------------------
     async def handle(self, ev: Event) -> None:
         if isinstance(ev, Motion) and reactions.to_stimulus(ev) is None:
             return
         if isinstance(ev, Press) and ev.button is Button.CAMERA:
-            if ev.down and self.mode != "developing":
+            if ev.down and not self.developing:
                 await self.shutter()
-        elif isinstance(ev, Press) and ev.button is Button.ENCODER:
-            if ev.down and self.faces and self.mode != "developing":
-                self.shown = (max(self.shown, 0) + 1) % len(self.faces)
-                self.mode, self.clip, self.frame_i = "face", "idle", 0
         elif isinstance(ev, Motion) and time.monotonic() < self._jolt_until:
             pass
         elif isinstance(ev, Turn) and time.monotonic() < self._poke_until:
             return
-        elif self.mode == "face" and (stim := reactions.to_stimulus(ev)) is not None:
+        elif self.face and (stim := reactions.to_stimulus(ev)) is not None:
             if isinstance(ev, Motion):
                 self._jolt_until = time.monotonic() + config.JOLT_COOLDOWN_S
             else:
                 self._poke_until = time.monotonic() + config.POKE_COOLDOWN_S
-            self.clip, self.states[self.shown] = reactions.react(
-                stim, self.faces[self.shown].traits,
-                self.states.get(self.shown, FaceState()), self.rng)
+            self.clip, self.state = reactions.react(stim, self.face.traits, self.state, self.rng)
             self.frame_i = 0
         self.changed.set()
 
     async def shutter(self) -> None:
         try:
-            self.photo = await asyncio.to_thread(camera.capture)
+            photo = await asyncio.to_thread(camera.capture)
         except RuntimeError as e:
             print(e)
             await self.device.tone(*NO_FACE)
-            self._home()
             return
-        self.mode = "developing"
+        self.developing = True
         await self.device.tone(*SHUTTER)
-        self.develop_task = asyncio.create_task(self.develop(self.photo.copy()))
+        self.develop_task = asyncio.create_task(self.develop(photo))
 
     async def develop(self, photo: np.ndarray) -> None:
         try:
@@ -141,33 +128,27 @@ class App:
         except Exception as e: # never kill the app
             print(f"develop failed: {type(e).__name__}: {e}")
             result = None
+        self.developing = False
         if isinstance(result, Developed):
             print(f"{result.found.name} -> {result.capture_dir}")
-            self.add_face(result)
+            self.show_face(result)
         else:
             if result is not None:
                 print(f"no face: {result.reason}")
             await self.device.tone(*NO_FACE)
-            self._home()
-            self.changed.set()
 
     # --- output --------------------------------------------------------------------
     def next_frame(self, dt: float) -> tuple[np.ndarray, float]:
         """(frame, seconds until the next one)."""
-        if self.mode == "developing" and self.photo is not None:
-            return from_photo(self.photo), 0.5
-        if self.mode == "face":
-            return self._face_frame(dt), config.FRAME_INTERVAL_S
+        if self.face:
+            return self._face_frame(self.face, dt), config.FRAME_INTERVAL_S
         return BLANK, 0.5
 
-    def _face_frame(self, dt: float) -> np.ndarray:
-        face = self.faces[self.shown]
-        traits = face.traits
-        self.states[self.shown] = reactions.decay(self.states.get(self.shown, FaceState()),
-                                                  traits, dt)
+    def _face_frame(self, face: Developed, dt: float) -> np.ndarray:
+        self.state = reactions.decay(self.state, face.traits, dt)
         frames = face.clips[self.clip].frames
         if self.frame_i >= len(frames):
-            self.clip, self.frame_i = reactions.idle(traits, self.rng), 0
+            self.clip, self.frame_i = reactions.idle(face.traits, self.rng), 0
             frames = face.clips[self.clip].frames
         frame = place(frames[self.frame_i])
         self.frame_i += 1
@@ -204,7 +185,7 @@ async def run(sim: bool, face_name: str | None = None) -> None:
     print(f"loading {face_name}..." if face_name else "loading the last saved face...")
     if face := await asyncio.to_thread(latest_face, face_name):
         print(f"showing {face.found.name} ({face.capture_dir.name})")
-        app.add_face(face)
+        app.show_face(face)
     elif face_name:
         print(f"no usable face called {face_name!r} in {config.CAPTURES_DIR}: white screen")
     else:
@@ -218,6 +199,11 @@ async def run(sim: bool, face_name: str | None = None) -> None:
     finally:
         for t in tasks:
             t.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
+        try: # leave the panel white; fails at once if the device was unplugged
+            await asyncio.wait_for(device.clear(), 12)
+        except (Exception, asyncio.CancelledError) as e:
+            print(f"screen not cleared: {type(e).__name__}")
         camera.close()
         device.close()
 
@@ -232,6 +218,8 @@ def main() -> None:
         asyncio.run(run(args.sim, args.face))
     except KeyboardInterrupt:
         pass
+    except ConnectionError as e:
+        raise SystemExit(f"{e} (or it lost power: a motor or servo drawing too much?)")
 
 
 if __name__ == "__main__":

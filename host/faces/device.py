@@ -28,7 +28,9 @@ class Device(Protocol):
         """
         ...
 
-    async def clear(self) -> None: ...
+    async def clear(self) -> None:
+        """Reset the panel and make it white."""
+        ...
 
     async def tone(self, freq_hz: int, duration_ms: int) -> None: ...
 
@@ -149,6 +151,8 @@ class SerialDevice:
         self._conn.write(protocol.encode(pkt))
         deadline = time.monotonic() + config.ACK_TIMEOUT_S
         while (left := deadline - time.monotonic()) > 0:
+            if not self._reader.is_alive():
+                raise ConnectionError(f"{self.port}: device unplugged")
             try: # short waits, so cancelling never leaves a blocked thread
                 ack = await asyncio.to_thread(self._replies.get, True, min(left, 0.2))
             except queue.Empty:
@@ -157,9 +161,9 @@ class SerialDevice:
                 return ack
         raise TimeoutError(f"no ACK for {pkt.type.name} within {config.ACK_TIMEOUT_S} s")
 
-    async def _draw(self, runs: list[tuple[int, list[bytes]]], old: bool = False) -> None:
+    async def _draw(self, runs: list[tuple[int, list[bytes]]], both: bool = False) -> None:
         for first, run in runs:
-            for pkt in protocol.draw_packets(first, run, old):
+            for pkt in protocol.draw_packets(first, run, both):
                 await self._send(pkt)
 
     async def _refresh(self, full: bool) -> bool:
@@ -189,6 +193,8 @@ class SerialDevice:
             full = full or self._last_rows is None
             # stays None if sending fails, so the next frame resends everything
             prev, self._last_rows = self._last_rows, None
+            if full: # resend every row, so garbled ones are repaired
+                prev = None
             await self._draw(changed_rows(prev, rows))
             if not await self._refresh(full):
                 print("e-paper stopped responding; it was reset, redrawing the whole screen")
@@ -197,8 +203,8 @@ class SerialDevice:
                 if not await self._refresh(True):
                     print("e-paper still not responding: check its wiring and power")
                     return
-            # the previous-image RAM must match the screen before the next partial refresh
-            await self._draw(changed_rows(prev, rows), old=True)
+            # both image RAMs must match the screen before the next partial refresh
+            await self._draw(changed_rows(prev, rows), both=True)
             self._last_rows = rows
 
     async def clear(self) -> None:
@@ -221,8 +227,8 @@ class SerialDevice:
 class SimDevice:
     """Laptop window standing in for the handheld (keep it focused).
 
-    enter / space   camera button       f   push encoder: next face
-    p               turn encoder: poke  s   shake
+    enter / space   camera button       s   shake
+    p               turn encoder: poke
     q / esc         quit
     """
 
@@ -233,7 +239,6 @@ class SimDevice:
     KEYS: dict[int, tuple[Event, ...]] = {
         **{k: (Press(Button.CAMERA, True), Press(Button.CAMERA, False)) for k in (13, 10, 32)},
         ord("p"): (Turn(1),),
-        ord("f"): (Press(Button.ENCODER, True), Press(Button.ENCODER, False)),
         ord("s"): (Motion((SHAKE_G, 0.0, 0.0), (0.0, 0.0, 0.0)),),
     }
 
