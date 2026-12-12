@@ -1,0 +1,25 @@
+[project]
+name = "faces"
+version = "0.1.0"
+description = "Pareidolia faces: laptop-side code"
+requires-python = ">=3.10"
+dependencies = [
+  "numpy",
+  "opencv-python",
+  "pyserial",
+  "pillow", # gif output in tools/preview_face.py
+  # "segment-anything" or "mobile-sam": add when stage 2 is built
+]
+
+[project.optional-dependencies]
+dev = ["pytest", "mypy"]
+
+[tool.pytest.ini_options]
+testpaths = ["test"]
+
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["faces*"]

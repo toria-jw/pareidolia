@@ -1,0 +1,36 @@
+{
+  // arduino from vs code: cmd+shift+p -> "Tasks: Run Task", or cmd+shift+b for upload
+  // needs arduino-cli (brew install arduino-cli), setup once with the "arduino: setup" task
+  "version": "2.0.0",
+  "inputs": [
+    {
+      "id": "sketch",
+      "type": "pickString",
+      "description": "sketch",
+      "options": ["firmware/face_terminal", "firmware/prototype", "firmware/eink_test"],
+      "default": "firmware/face_terminal"
+    }
+  ],
+  "tasks": [
+    {
+      "label": "arduino: upload",
+      "type": "shell",
+      "command": "port=$(ls /dev/cu.usbmodem* 2>/dev/null | head -1); [ -z \"$port\" ] && echo 'no board found: plug it in' && exit 1; arduino-cli compile --upload --fqbn arduino:avr:leonardo -p \"$port\" ${input:sketch}",
+      "group": { "kind": "build", "isDefault": true },
+      "problemMatcher": []
+    },
+    {
+      "label": "arduino: serial monitor",
+      "type": "shell",
+      "command": "arduino-cli monitor -p $(ls /dev/cu.usbmodem* | head -1) -c baudrate=115200",
+      "isBackground": true,
+      "problemMatcher": []
+    },
+    {
+      "label": "arduino: setup",
+      "type": "shell",
+      "command": "arduino-cli core update-index && arduino-cli core install arduino:avr && arduino-cli lib install RotaryEncoder Servo Keyboard",
+      "problemMatcher": []
+    }
+  ]
+}

@@ -1,0 +1,21 @@
+{
+  "find": {
+    "is_face": true,
+    "face_confidence": 0.95,
+    "object_label": "takeout box",
+    "object_confidence": 0.95,
+    "object_box": {"x": 493, "y": 493, "w": 3136, "h": 1904},
+    "features": [
+      {"name": "eye_l", "x": 1254, "y": 1223, "kind": "hole"},
+      {"name": "eye_r", "x": 2957, "y": 1223, "kind": "hole"},
+      {"name": "mouth", "x": 2106, "y": 1690, "kind": "hole"}
+    ],
+    "traits": {"energy": 8, "warmth": 30, "boldness": 6, "mischief": 10, "patience": 22},
+    "name": "Boxley"
+  },
+  "ellipses": {
+    "eye_l": [1254, 1223, 320, 205],
+    "eye_r": [2957, 1223, 310, 195],
+    "mouth": [2106, 1660, 640, 160]
+  }
+}

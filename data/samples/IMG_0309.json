@@ -1,0 +1,89 @@
+{
+  "find": {
+    "is_face": true,
+    "face_confidence": 0.95,
+    "object_label": "fence barrier foot",
+    "object_confidence": 0.9,
+    "object_box": {
+      "x": 233,
+      "y": 0,
+      "w": 673,
+      "h": 880
+    },
+    "features": [
+      {
+        "name": "eye_l",
+        "x": 425,
+        "y": 459,
+        "kind": "hole"
+      },
+      {
+        "name": "eye_r",
+        "x": 736,
+        "y": 459,
+        "kind": "hole"
+      },
+      {
+        "name": "mouth",
+        "x": 572,
+        "y": 711,
+        "kind": "protrusion"
+      }
+    ],
+    "traits": {
+      "energy": 14,
+      "warmth": 6,
+      "boldness": 30,
+      "mischief": 12,
+      "patience": 10
+    },
+    "name": "Bollard Bob",
+    "details": [
+      {
+        "name": "x",
+        "x": 503,
+        "y": 350,
+        "w": 151,
+        "h": 215
+      }
+    ]
+  },
+  "ellipses": {
+    "eye_l": [
+      425,
+      459,
+      100,
+      100
+    ],
+    "eye_r": [
+      736,
+      459,
+      100,
+      100
+    ],
+    "mouth": [
+      572,
+      711,
+      380,
+      165
+    ]
+  },
+  "strokes": {
+    "x": [
+      [
+        528,
+        372,
+        630,
+        548,
+        46
+      ],
+      [
+        642,
+        372,
+        522,
+        548,
+        46
+      ]
+    ]
+  }
+}

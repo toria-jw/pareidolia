@@ -1,0 +1,21 @@
+{
+  "find": {
+    "is_face": true,
+    "face_confidence": 0.9,
+    "object_label": "electrical outlet (upside down)",
+    "object_confidence": 0.9,
+    "object_box": {"x": 291, "y": 1434, "w": 2173, "h": 2598},
+    "features": [
+      {"name": "eye_l", "x": 900, "y": 2094, "kind": "hole"},
+      {"name": "eye_r", "x": 1770, "y": 2083, "kind": "hole"},
+      {"name": "mouth", "x": 1344, "y": 2878, "kind": "hole"}
+    ],
+    "traits": {"energy": 24, "warmth": 6, "boldness": 14, "mischief": 20, "patience": 8},
+    "name": "Sparky"
+  },
+  "ellipses": {
+    "eye_l": [770, 2094, 340, 320],
+    "eye_r": [1770, 2083, 130, 310],
+    "mouth": [1344, 2878, 240, 250]
+  }
+}

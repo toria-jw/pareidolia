@@ -1,0 +1,168 @@
+{
+  "type": "object",
+  "required": [
+    "is_face",
+    "face_confidence",
+    "object_label",
+    "object_confidence",
+    "object_box",
+    "features",
+    "traits",
+    "name"
+  ],
+  "properties": {
+    "is_face": {
+      "type": "boolean"
+    },
+    "face_confidence": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1
+    },
+    "object_label": {
+      "type": "string"
+    },
+    "object_confidence": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1
+    },
+    "object_box": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "required": [
+        "x",
+        "y",
+        "w",
+        "h"
+      ],
+      "properties": {
+        "x": {
+          "type": "integer"
+        },
+        "y": {
+          "type": "integer"
+        },
+        "w": {
+          "type": "integer"
+        },
+        "h": {
+          "type": "integer"
+        }
+      }
+    },
+    "features": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "name",
+          "x",
+          "y",
+          "rx",
+          "ry",
+          "kind"
+        ],
+        "properties": {
+          "name": {
+            "enum": [
+              "eye_l",
+              "eye_r",
+              "mouth",
+              "nose"
+            ]
+          },
+          "x": {
+            "type": "integer"
+          },
+          "y": {
+            "type": "integer"
+          },
+          "kind": {
+            "enum": [
+              "hole",
+              "mark",
+              "protrusion"
+            ]
+          },
+          "rx": {
+            "type": "integer",
+            "description": "half the feature's width, photo pixels"
+          },
+          "ry": {
+            "type": "integer",
+            "description": "half the feature's height, photo pixels"
+          }
+        }
+      }
+    },
+    "traits": {
+      "type": "object",
+      "required": [
+        "energy",
+        "warmth",
+        "boldness",
+        "mischief",
+        "patience"
+      ],
+      "properties": {
+        "energy": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "warmth": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "boldness": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "mischief": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "patience": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "name": {
+      "type": "string"
+    },
+    "details": {
+      "type": "array",
+      "description": "secondary markings that add character but are not eyes/mouth/nose (an X, a stripe, a scar); box in photo pixels",
+      "items": {
+        "type": "object",
+        "required": [
+          "name",
+          "x",
+          "y",
+          "w",
+          "h"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "x": {
+            "type": "integer"
+          },
+          "y": {
+            "type": "integer"
+          },
+          "w": {
+            "type": "integer"
+          },
+          "h": {
+            "type": "integer"
+          }
+        }
+      }
+    }
+  }
+}

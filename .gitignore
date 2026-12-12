@@ -1,0 +1,12 @@
+__pycache__/
+*.pyc
+.venv/
+host/pareidolia/
+venv/
+.pytest_cache/
+.mypy_cache/
+*.egg-info/
+data/captures/*
+data/library/*
+data/renders/
+!data/**/.gitkeep

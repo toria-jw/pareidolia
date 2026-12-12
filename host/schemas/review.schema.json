@@ -1,0 +1,37 @@
+{
+  "type": "object",
+  "required": [
+    "ok",
+    "issues",
+    "fix"
+  ],
+  "properties": {
+    "ok": {
+      "type": "boolean"
+    },
+    "issues": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "fix": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "required": [
+        "param",
+        "delta"
+      ],
+      "properties": {
+        "param": {
+          "type": "string"
+        },
+        "delta": {
+          "type": "number"
+        }
+      }
+    }
+  }
+}
