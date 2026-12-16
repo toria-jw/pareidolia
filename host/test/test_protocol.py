@@ -42,3 +42,13 @@ def test_panel_ack():
     ok = protocol.parse_panel_ack(Packet(PacketType.ACK, bytes([PacketType.REFRESH, 1, 0])))
     assert ok == protocol.PanelAck(ok=True, busy_seen=False)
     assert not protocol.parse_panel_ack(Packet(PacketType.ACK, bytes([PacketType.CLEAR, 0]))).ok
+
+
+def test_tune_and_light_packets():
+    from faces.protocol import HeartMode, TUNE_MAX_NOTES, light_packet, tune_packet
+    p = tune_packet(((440, 10), (0, 20)))
+    assert p.type == PacketType.TUNE and p.payload == bytes([0xB8, 1, 10, 0, 0, 0, 20, 0])
+    assert light_packet(HeartMode.BREATHE).payload == bytes([HeartMode.BREATHE])
+    import pytest
+    with pytest.raises(ValueError):
+        tune_packet(((440, 10),) * (TUNE_MAX_NOTES + 1))

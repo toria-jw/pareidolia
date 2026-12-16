@@ -54,6 +54,16 @@ static void on_packet(uint8_t type, const uint8_t* p, uint16_t len) {
       if (len < 4) return;
       sound_tone(p[0] | (p[1] << 8), p[2] | (p[3] << 8));
       break;
+    case PKT_TUNE:
+      if (len < 4 || len % 4) return;
+      sound_tune(p, len);
+      break;
+    case PKT_LIGHT:
+      if (len < 1) return;
+#if USE_BODY
+      body_light(p[0]);
+#endif
+      break;
     default: return;
   }
   link_send(PKT_ACK, &type, 1); // the laptop waits for this before sending more

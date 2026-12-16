@@ -5,6 +5,20 @@ python -m faces.main --sim    # laptop window + webcam (keys: see SimDevice)
 
 camera button          take a photo; the new face appears once developed (~30 s)
 turn encoder / jolt    the face reacts
+
+What each moment looks, sounds and lights like (design: docs/interaction):
+switch on      "hmm?" (firmware WAKE), black-white flash, heart flashes
+face alive     no sound, the face idles, heart breathes
+photo taken    squeak, the face dissolves to white, heart off
+processing     no sound, dots, heart dim
+new face       music box, the new face is happy, heart breathes
+no face found  bubbling, ?_? face, heart blinks
+poked          "huh?", jolt, heart beats 60
+annoyed        growl, annoyed face, heart blinks
+angry          yawn and stretch, angry face, heart beats 160
+startled       pop + giggle, surprised, heart beats 60
+calms down     "eep!", back to idling, heart breathes
+held upright   (UPRIGHT_CHECK) no sound, the photo with a scan line, heart off
 """
 from __future__ import annotations
 
@@ -20,10 +34,25 @@ from . import camera, config, pipeline, reactions, store
 from .device import Device, SerialDevice, SimDevice
 from .models import Button, Developed, Event, FaceState, Motion, Press, Turn
 from .player import Player
-from .screen import blank, place
+from .protocol import HeartMode
+from .screen import black, blank, confused_frames, dissolve, dots, photo_frame, place, scan
 
-SHUTTER = (1600, 60) # hz, ms
-NO_FACE = (220, 400)
+# tunes for the speaker: (hz, ms) notes, 0 Hz = rest, at most protocol.TUNE_MAX_NOTES
+SHUTTER = ((1200, 60), (1800, 90)) # photo taken: squeak
+NO_FACE = ((520, 18), (830, 18), (0, 70), (780, 18), (1250, 18), (0, 60), (440, 18), (700, 18),
+           (0, 80), (900, 18), (1440, 18), (0, 60), (600, 18), (960, 18)) # bubbling
+NEW_FACE = ((1047, 110), (0, 20), (1319, 110), (0, 20), (1568, 110), (0, 20), (2093, 260)) # music box
+POKED = ((250, 60), (0, 10), (260, 60), (300, 40), (350, 40), (400, 40), (430, 60)) # "huh?"
+ANNOYED = ((95, 45), (0, 12), (90, 45), (0, 12), (100, 45), (0, 12), (85, 70)) # growl
+ANGRY = ((300, 80), (350, 80), (420, 80), (500, 120), (450, 100), (380, 100), (300, 160)) # yawn and stretch
+STARTLED = ((900, 20), (500, 20), (250, 20), (0, 60), (1300, 50), (0, 40), (1400, 50), (0, 40),
+            (1500, 50), (0, 40), (1650, 70)) # pop + giggle
+CALMED = ((520, 30), (900, 40), (1150, 60), (1000, 60)) # "eep!"
+# switch on ("hmm?") is played by the firmware itself: WAKE in sound.cpp
+
+FADE_FRAMES = 5 # photo taken: the face dissolves to white
+CONFUSED_FRAMES = 10 # ?_? stays ~4 s, then back to the last face
+SCAN_FRAMES = 6
 BLANK = blank()
 
 
@@ -84,43 +113,121 @@ class App:
         self._jolt_until = 0.0
         self._poke_until = 0.0
         self.develop_task: asyncio.Task | None = None
+        # a whole-screen animation instead of the face: flash | fadeout | dots | confused | scan
+        self.overlay: str | None = None
+        self.overlay_i = 0
+        self._fade_from = BLANK
+        self._scan_photo: np.ndarray | None = None
+        self._reacting = False # a reaction clip is playing; the heart goes back to breathing after
+        self._upset = False # was annoyed or angry; "eep!" once it has calmed down
+        self._gravity: tuple[float, float, float] | None = None
+        self._light: HeartMode | None = None
+        self._tasks: set[asyncio.Task] = set()
 
-    def show_face(self, face: Developed) -> None:
+    def show_face(self, face: Developed, clip: str = "idle") -> None:
         self.face, self.state = face, FaceState()
-        self.clip, self.frame_i = "idle", 0
+        self.clip, self.frame_i = clip, 0
+        self._reacting = self._upset = False
         self.player.reset()
         self.changed.set()
 
+    def set_overlay(self, name: str | None) -> None:
+        self.overlay, self.overlay_i = name, 0
+        self.changed.set()
+
+    # --- sound and light -------------------------------------------------------------
+    async def _tune(self, notes: tuple[tuple[int, int], ...]) -> None:
+        try:
+            await self.device.tune(notes)
+        except TimeoutError as e: # a lost sound never stops the face
+            print(f"{e}; tune dropped")
+
+    def light(self, mode: HeartMode) -> None:
+        """Set the heart LED; sent in the background, only when it changes."""
+        if mode is self._light:
+            return
+        self._light = mode
+        self._spawn(self._send_light(mode))
+
+    async def _send_light(self, mode: HeartMode) -> None:
+        try:
+            await self.device.light(mode)
+        except TimeoutError as e:
+            print(f"{e}; heart light not set")
+
+    def _spawn(self, coro) -> None:
+        try:
+            task = asyncio.get_running_loop().create_task(coro)
+        except RuntimeError: # no event loop (tests calling next_frame directly)
+            coro.close()
+            return
+        self._tasks.add(task)
+        task.add_done_callback(self._tasks.discard)
+
     # --- input ---------------------------------------------------------------------
     async def handle(self, ev: Event) -> None:
+        if isinstance(ev, Motion):
+            self._gravity = ev.accel_g
         if isinstance(ev, Motion) and reactions.to_stimulus(ev) is None:
             return
         if isinstance(ev, Press) and ev.button is Button.CAMERA:
-            if ev.down and not self.developing:
+            if ev.down and not self.developing and self.overlay != "scan":
                 await self.shutter()
         elif isinstance(ev, Motion) and time.monotonic() < self._jolt_until:
             pass
         elif isinstance(ev, Turn) and time.monotonic() < self._poke_until:
             return
+        elif self.overlay: # photo, processing or ?_? on screen: the face isn't there to react
+            pass
         elif self.face and (stim := reactions.to_stimulus(ev)) is not None:
             if isinstance(ev, Motion):
                 self._jolt_until = time.monotonic() + config.JOLT_COOLDOWN_S
             else:
                 self._poke_until = time.monotonic() + config.POKE_COOLDOWN_S
-            self.clip, self.state = reactions.react(stim, self.face.traits, self.state, self.rng)
+            clip, self.state = reactions.react(stim, self.face.traits, self.state, self.rng)
+            self.clip, notes, heart = self._reaction(ev, clip)
             self.frame_i = 0
+            self._reacting = True
+            self.light(heart)
+            await self._tune(notes)
         self.changed.set()
+
+    def _reaction(self, ev: Event, clip: str) -> tuple[str, tuple[tuple[int, int], ...], HeartMode]:
+        """Mood clip -> (clip shown, tune, heart)."""
+        if isinstance(ev, Motion):
+            return "surprised", STARTLED, HeartMode.BEAT60
+        if clip in ("annoyed", "angry"):
+            self._upset = True
+            return (clip, ANNOYED, HeartMode.BLINK) if clip == "annoyed" else (clip, ANGRY, HeartMode.BEAT160)
+        return "jolt", POKED, HeartMode.BEAT60
+
+    def _upright(self) -> bool:
+        g = self._gravity
+        return config.UPRIGHT_CHECK and g is not None and abs(g[config.UPRIGHT_AXIS]) > config.UPRIGHT_G
 
     async def shutter(self) -> None:
         try:
             photo = await asyncio.to_thread(camera.capture)
         except RuntimeError as e:
             print(e)
-            await self.device.tone(*NO_FACE)
+            await self.no_face()
+            return
+        if self._upright(): # no photo: scan, and wait for it to be turned
+            self._scan_photo = photo_frame(photo)
+            self.set_overlay("scan")
+            self.light(HeartMode.OFF)
             return
         self.developing = True
-        await self.device.tone(*SHUTTER)
+        self._fade_from = self._face_on_screen()
+        self.set_overlay("fadeout")
+        self.light(HeartMode.OFF)
+        await self._tune(SHUTTER)
         self.develop_task = asyncio.create_task(self.develop(photo))
+
+    async def no_face(self) -> None:
+        self.set_overlay("confused")
+        self.light(HeartMode.BLINK)
+        await self._tune(NO_FACE)
 
     async def develop(self, photo: np.ndarray) -> None:
         try:
@@ -131,25 +238,65 @@ class App:
         self.developing = False
         if isinstance(result, Developed):
             print(f"{result.found.name} -> {result.capture_dir}")
-            self.show_face(result)
+            self.set_overlay(None)
+            self.show_face(result, clip="happy")
+            self.light(HeartMode.BREATHE)
+            await self._tune(NEW_FACE)
         else:
             if result is not None:
                 print(f"no face: {result.reason}")
-            await self.device.tone(*NO_FACE)
+            await self.no_face()
 
     # --- output --------------------------------------------------------------------
     def next_frame(self, dt: float) -> tuple[np.ndarray, float]:
         """(frame, seconds until the next one)."""
+        if self.overlay and (frame := self._overlay_frame()) is not None:
+            return frame, config.FRAME_INTERVAL_S
         if self.face:
             return self._face_frame(self.face, dt), config.FRAME_INTERVAL_S
         return BLANK, 0.5
 
+    def _overlay_frame(self) -> np.ndarray | None:
+        """The overlay's next frame; None once it's over (the face comes back)."""
+        i, o = self.overlay_i, self.overlay
+        self.overlay_i += 1
+        if o == "flash" and i < 2:
+            return black() if i == 0 else BLANK
+        if o == "fadeout":
+            if i < FADE_FRAMES:
+                return dissolve(self._fade_from, BLANK, (i + 1) / FADE_FRAMES)
+            self.overlay, self.overlay_i, o, i = "dots", 1, "dots", 0
+            self.light(HeartMode.DIM)
+        if o == "dots" and self.developing:
+            return dots(i % 4)
+        if o == "confused" and i < CONFUSED_FRAMES:
+            frames = confused_frames()
+            return frames[i % len(frames)]
+        if o == "scan" and i < SCAN_FRAMES and self._scan_photo is not None:
+            return scan(self._scan_photo, i * 50 % config.SCREEN_H)
+        self.overlay = None
+        self.light(HeartMode.BREATHE if self.face else HeartMode.DIM)
+        return None
+
+    def _face_on_screen(self) -> np.ndarray:
+        if not self.face:
+            return BLANK
+        frames = self.face.clips[self.clip].frames
+        return place(frames[min(max(self.frame_i - 1, 0), len(frames) - 1)])
+
     def _face_frame(self, face: Developed, dt: float) -> np.ndarray:
         self.state = reactions.decay(self.state, face.traits, dt)
+        if self._upset and self.state.annoyance == 0:
+            self._upset = False
+            self._spawn(self._tune(CALMED))
+            self.light(HeartMode.BREATHE)
         frames = face.clips[self.clip].frames
         if self.frame_i >= len(frames):
             self.clip, self.frame_i = reactions.idle(face.traits, self.rng), 0
             frames = face.clips[self.clip].frames
+            if self._reacting:
+                self._reacting = False
+                self.light(HeartMode.BREATHE)
         frame = place(frames[self.frame_i])
         self.frame_i += 1
         return frame
@@ -190,6 +337,7 @@ async def run(sim: bool, face_name: str | None = None) -> None:
         print(f"no usable face called {face_name!r} in {config.CAPTURES_DIR}: white screen")
     else:
         print("no saved face yet: white screen until the first photo")
+    app.set_overlay("flash") # switch on: black, white, then the face
     # inputs ends when the device is unplugged (raises) or the simulator closes
     tasks = [asyncio.create_task(app.inputs()), asyncio.create_task(app.display())]
     try:

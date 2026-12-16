@@ -6,6 +6,8 @@
 
 static Servo head;
 static float excite = 0; // 0 calm .. 1 frantic
+static uint8_t heart_mode = HEART_FLASH; // flashes once at switch-on, then dim until the laptop says
+static uint32_t heart_since = 0;
 static uint32_t wiggle_start = 0, last_jolt = 0, last_poke = 0, beat_start = 0, buzz_until = 0, shutter_until = 0;
 
 static void buzz(uint16_t ms) {
@@ -19,6 +21,7 @@ void body_begin() {
   pinMode(PIN_HEART_LED, OUTPUT);
   head.attach(PIN_SERVO);
   head.write(HEAD_CENTER);
+  heart_since = millis();
   sound_play(WAKE);
 }
 
@@ -34,8 +37,7 @@ static void on_turn() {
   uint32_t now = millis();
   if (last_poke && now - last_poke <= POKE_COOLDOWN_MS) return;
   last_poke = now;
-  sound_play(SQUEAK);
-  buzz(80);
+  buzz(80); // the laptop plays the sound: it knows the mood
   wiggle_start = now;
   excite = min(1.0f, excite + 0.3f);
 }
@@ -48,8 +50,7 @@ static void on_motion(const int16_t* v) {
   uint32_t now = millis();
   if (jolt * 1000 > JOLT_MILLI_G && now - last_jolt > JOLT_COOLDOWN_MS) {
     last_jolt = now;
-    sound_play(WHOA);
-    buzz(300);
+    buzz(300); // the laptop plays the sound
     excite = 1;
   }
 }
@@ -58,6 +59,29 @@ void body_react(uint8_t type, const uint8_t* p, uint16_t len) {
   if (type == PKT_BTN && len == 2 && p[1]) on_button(p[0]); // presses only
   else if (type == PKT_ENC && len == 1) on_turn();
   else if (type == PKT_IMU && len == 12) on_motion((const int16_t*)p);
+}
+
+void body_light(uint8_t mode) {
+  heart_mode = mode;
+  heart_since = millis();
+}
+
+static float pulse(uint32_t t) { // lub-dub
+  return t < 120 ? 1.0 - t / 120.0 : (t >= 200 && t < 300) ? 0.6 * (1.0 - (t - 200) / 100.0) : 0;
+}
+
+// 0-255. beat_t: ms since the excitement beat; mode_t: ms since the mode was set
+static uint8_t heart_level(uint32_t beat_t, uint32_t mode_t) {
+  switch (heart_mode) {
+    case HEART_OFF: return 0;
+    case HEART_DIM: return 10;
+    case HEART_BREATHE: return 10 + 245 * (0.5 - 0.5 * cos(TWO_PI * mode_t / 3000.0));
+    case HEART_BLINK: return mode_t % 500 < 250 ? 255 : 0;
+    case HEART_FLASH: return mode_t < 350 ? 255 : 10;
+    case HEART_BEAT60: return 10 + 245 * pulse(mode_t % 1000);
+    case HEART_BEAT160: return 10 + 245 * pulse(mode_t % 375);
+    default: return 10 + 245 * pulse(beat_t); // HEART_EXCITE
+  }
 }
 
 void body_update() {
@@ -81,9 +105,7 @@ void body_update() {
     beat_start = now;
     if (excite > 0.6) buzz(25);
   }
-  uint32_t t = now - beat_start;
-  float glow = t < 120 ? 1.0 - t / 120.0 : (t >= 200 && t < 300) ? 0.6 * (1.0 - (t - 200) / 100.0) : 0;
-  analogWrite(PIN_HEART_LED, 10 + glow * 245);
+  analogWrite(PIN_HEART_LED, heart_level(now - beat_start, now - heart_since));
 
   digitalWrite(PIN_MOTOR, (int32_t)(buzz_until - now) > 0 ? HIGH : LOW);
   digitalWrite(PIN_SHUTTER_LED, (int32_t)(shutter_until - now) > 0 ? HIGH : LOW);

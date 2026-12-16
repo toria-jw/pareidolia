@@ -8,6 +8,7 @@ CAPTURES_DIR = DATA_DIR / "captures" # <timestamp>/ per capture
 SAMPLES_DIR = DATA_DIR / "samples" # <name>.jpg + <name>.json labels
 DEFAULT_FACE: Path | None = SAMPLES_DIR / "IMG_0350.jpg" # shown at startup; None = newest capture
 SCHEMAS_DIR = ROOT / "host" / "schemas"
+CONFUSED_GIF = ROOT / "host" / "faces" / "assets" / "confused.gif" # ?_? face for "no face found"
 
 # --- Screen: Waveshare Pico-ePaper-4.2 ---------------------------------------
 SCREEN_W = 400
@@ -43,6 +44,11 @@ POKE_STRENGTH = 1.0
 POKE_COOLDOWN_S = 0.8 # one encoder spin = one poke
 JOLT_G = 0.6 # acceleration this far from 1 g is a jolt
 JOLT_COOLDOWN_S = 0.8 # one shake = one jolt
+# held upright, the camera button doesn't shoot: it scans and asks you to turn it.
+# Needs the IMU (firmware USE_IMU 1). UPRIGHT_AXIS: the accel axis that points down when upright
+UPRIGHT_CHECK = False
+UPRIGHT_AXIS = 0
+UPRIGHT_G = 0.7
 IMU_INTERVAL_MS = 50
 
 # --- Clips every face is baked with (name -> frame count) ---------------------

@@ -31,6 +31,24 @@ class PacketType(IntEnum):
     CLEAR = 0x13 # ACK extras: ok
     TONE = 0x14 # freq_hz (u16), duration_ms (u16)
     DRAW_BOTH = 0x15 # like DRAW, into both image RAMs; sent after every refresh
+    TUNE = 0x16 # up to TUNE_MAX_NOTES x (freq_hz (u16), duration_ms (u16)); freq 0 = rest
+    LIGHT = 0x17 # HeartMode (u8)
+
+
+class HeartMode(IntEnum):
+    """What the heart LED does. EXCITE: beats faster as the body gets excited (the old default)."""
+
+    EXCITE = 0
+    OFF = 1
+    DIM = 2
+    BREATHE = 3
+    BLINK = 4
+    FLASH = 5 # one bright flash, then dim
+    BEAT60 = 6
+    BEAT160 = 7
+
+
+TUNE_MAX_NOTES = 16
 
 
 class RefreshMode(IntEnum):
@@ -133,3 +151,14 @@ def parse_panel_ack(ack: Packet) -> PanelAck:
 
 def tone_packet(freq_hz: int, duration_ms: int) -> Packet:
     return Packet(PacketType.TONE, TONE.pack(freq_hz, duration_ms))
+
+
+def tune_packet(notes: tuple[tuple[int, int], ...]) -> Packet:
+    """The firmware plays the notes back to back, so USB timing can't stretch them."""
+    if not 0 < len(notes) <= TUNE_MAX_NOTES:
+        raise ValueError(f"{len(notes)} notes, want 1-{TUNE_MAX_NOTES}")
+    return Packet(PacketType.TUNE, b"".join(TONE.pack(hz, ms) for hz, ms in notes))
+
+
+def light_packet(mode: HeartMode) -> Packet:
+    return Packet(PacketType.LIGHT, bytes([mode]))

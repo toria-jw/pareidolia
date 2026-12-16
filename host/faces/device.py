@@ -34,6 +34,12 @@ class Device(Protocol):
 
     async def tone(self, freq_hz: int, duration_ms: int) -> None: ...
 
+    async def tune(self, notes: tuple[tuple[int, int], ...]) -> None:
+        """(freq_hz, duration_ms) notes played back to back; freq 0 = rest."""
+        ...
+
+    async def light(self, mode: protocol.HeartMode) -> None: ...
+
     def close(self) -> None: ...
 
 
@@ -218,6 +224,14 @@ class SerialDevice:
         async with self._lock:
             await self._send(protocol.tone_packet(freq_hz, duration_ms))
 
+    async def tune(self, notes: tuple[tuple[int, int], ...]) -> None:
+        async with self._lock:
+            await self._send(protocol.tune_packet(notes))
+
+    async def light(self, mode: protocol.HeartMode) -> None:
+        async with self._lock:
+            await self._send(protocol.light_packet(mode))
+
     def close(self) -> None:
         self._closed.set()
         self._reader.join(timeout=1.0)
@@ -275,6 +289,12 @@ class SimDevice:
 
     async def tone(self, freq_hz: int, duration_ms: int) -> None:
         print(f"(beep {freq_hz} Hz, {duration_ms} ms)")
+
+    async def tune(self, notes: tuple[tuple[int, int], ...]) -> None:
+        print(f"(tune {' '.join(f'{hz}:{ms}' for hz, ms in notes)})")
+
+    async def light(self, mode: protocol.HeartMode) -> None:
+        print(f"(heart light: {mode.name.lower()})")
 
     def close(self) -> None:
         cv2.destroyWindow(self.WINDOW)

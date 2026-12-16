@@ -25,6 +25,21 @@ enum PacketType : uint8_t {
   PKT_CLEAR = 0x13,
   PKT_TONE = 0x14,
   PKT_DRAW_BOTH = 0x15,
+  PKT_TUNE = 0x16,
+  PKT_LIGHT = 0x17,
+};
+
+#define TUNE_MAX_NOTES 16
+
+enum HeartMode : uint8_t {
+  HEART_EXCITE = 0,
+  HEART_OFF = 1,
+  HEART_DIM = 2,
+  HEART_BREATHE = 3,
+  HEART_BLINK = 4,
+  HEART_FLASH = 5,
+  HEART_BEAT60 = 6,
+  HEART_BEAT160 = 7,
 };
 
 enum RefreshMode : uint8_t {
