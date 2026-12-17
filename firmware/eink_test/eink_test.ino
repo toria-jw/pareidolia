@@ -5,15 +5,15 @@ checks the waveshare 4.2" e-paper wiring and panel version. serial monitor: 1152
   V2 (SSD1683):         BUSY is HIGH while busy
 
 expect: black square top-left, stripes on the top half, checkerboard below.
-wiring: SCK 15, DIN 16, CS 10, DC 8, RST 4, BUSY 5
+wiring: SCK 15, DIN 16, CS 10, DC A0, RST A1, BUSY 14
 */
 #include <SPI.h>
 
 #define PANEL 0 // 0 = auto-detect, 1 = V1, 2 = V2
 #define PIN_CS 10
-#define PIN_DC 8
-#define PIN_RST 4
-#define PIN_BUSY 5
+#define PIN_DC A0
+#define PIN_RST A1
+#define PIN_BUSY 14
 #define W 400
 #define H 300
 #define ROW_BYTES (W / 8)

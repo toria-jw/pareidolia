@@ -10,8 +10,8 @@ movement      -> heart beats faster, buzzes along with the beat when excited
 libraries: Keyboard, Servo, RotaryEncoder
 
 wiring (5V = pro micro VCC, GND = pro micro GND):
-  camera button   A0 <-> GND (diagonal legs of the button)
-  shutter led     A1 -> 220 ohm -> yellow led long leg; short leg -> GND
+  camera button   5 <-> GND (diagonal legs of the button)
+  shutter led     8 -> 220 ohm -> yellow led long leg; short leg -> GND
   heart led       6 -> 220 ohm -> led long leg; short leg -> GND
   imu (gy-521)    VCC -> 5V, GND -> GND, SCL -> 3, SDA -> 2 (AD0, INT, XDA, XCL unconnected)
   servo (mg995)   red -> its own 5V 2-3 A supply, never the pro micro (it resets the board).
@@ -20,8 +20,8 @@ wiring (5V = pro micro VCC, GND = pro micro GND):
                   board + -> 5V, jumper stays on. motor red -> 5V, motor black -> the white
                   socket's pin at the A end (OUT1). led A lights while the motor is on
   speaker         9 -> 150-220 ohm -> speaker red; black -> GND
-  encoder         CLK -> 0, DT -> 1, + -> 5V, GND -> GND, SW not connected
-  e-paper         SCK 15, DIN 16, CS 10, DC 8, RST 4, BUSY 5
+  encoder         CLK -> 0, DT -> 1, SW -> 4, + -> 5V, GND -> GND (SW not read yet)
+  e-paper         SCK 15, DIN 16, CS 10, DC A0, RST A1, BUSY 14
 pins must match firmware/face_terminal/config.h
 */
 #include <Keyboard.h>
@@ -29,8 +29,8 @@ pins must match firmware/face_terminal/config.h
 #include <Servo.h>
 #include <Wire.h>
 
-#define PIN_CAMERA_BTN A0
-#define PIN_SHUTTER_LED A1
+#define PIN_CAMERA_BTN 5
+#define PIN_SHUTTER_LED 8
 #define PIN_MOTOR A2 // through the ULN2003 board, never direct
 #define PIN_HEART 6 // needs pwm; servo takes 9/10's timer, tone takes 5's
 #define PIN_SERVO 7
